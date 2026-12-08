@@ -1,22 +1,14 @@
-RMGT BUDGET PLANNER APP — ONLINE DEPLOYMENT
+RMGT BUDGET PLANNER APP v1.2 — BLANK START
 
-This package is prepared for Render hosting; it is not yet deployed. The host runs Python; users only use a browser. This is a single-instance academic prototype, not a production-security-certified service. It uses SQLite and the existing FastAPI app, not the professor's proposed PostgreSQL architecture.
+Existing Render deployment:
+1. Export any financial records you want to retain before changing anything. Exports are not a complete database backup.
+2. Upload updated files at the ROOT of the existing GitHub repository; commit to main. Do not create a new Render service.
+3. In Render > Environment, change RMGT_DB_PATH to /tmp/rmgt_blank_v12.sqlite3 for an intentionally new workspace. Keep RMGT_CLOUD=1 and PYTHON_VERSION=3.12.10. Keep eight distinct strong passwords of at least 16 characters, changing any exposed passwords.
+4. Save and deploy; check that the latest GitHub commit is Live. If necessary Manual Deploy > Deploy latest commit.
+5. Open the existing website, sign in again and confirm the 2027 dashboard is zero and each SBU is at Set Up.
 
-1. Extract this ZIP. Go to https://github.com/new and create a PRIVATE repository, then use Add file > Upload files. Upload the contents of this folder (including static/, examples/, requirements.txt, server.py, render.yaml); do not upload your existing database or private runtime. Commit changes. Make sure render.yaml is at the repository root.
-2. Go to https://dashboard.render.com/ and sign up or log in. Select New > Blueprint, connect GitHub, select your new repository, and review the resources and estimated charges before deploying. The render.yaml requests a paid Starter web service with a 1 GB persistent disk. The disk is necessary for durable SQLite records. Cancel if the charges are not acceptable.
-3. After the deployment is live, open the service's URL (Render assigns it; share that exact HTTPS link with your classmates and professor).
-4. In the Render service's Environment tab, retrieve the generated values for the RMGT_PASS_* variables. Each is the password for the corresponding username below. Do not publish them or share the admin password. Each user receives their own account privately. Change an account's secret via Render and redeploy to rotate it; existing sessions for that account are invalidated on startup.
+WARNING: Free Render filesystem storage is temporary; budget changes can disappear on spin-down, redeploy or restart. The supplied update does not add permanent storage. Do not use private or real financial data on this academic prototype.
 
-Accounts:
-admin       RMGT_PASS_ADMIN       Corporate FP&A (all units)
-gm_hotel    RMGT_PASS_GM_HOTEL    Hotel GM
-gm_rest     RMGT_PASS_GM_REST     Restaurant GM
-gm_cafe     RMGT_PASS_GM_CAFE     Cafe GM
-gm_laundry  RMGT_PASS_GM_LAUNDRY  Laundry GM
-gm_comm     RMGT_PASS_GM_COMM     Commissary GM
-gm_dorm     RMGT_PASS_GM_DORM     Dormtel GM
-head_cafe   RMGT_PASS_HEAD_CAFE   Cafe department head
+For a new business with verified zero prior-year activity, the examples folder contains zero-balance CSV templates for actuals, budget and HR. Import manually only with approval; use actual records for established businesses. No historical gates are skipped.
 
-The deployed database starts with fictional sample data. Your laptop's existing data is NOT uploaded or migrated. Export your local reports for backup before any migration. Do not submit real confidential financial data to this prototype. There are eight predefined accounts, no self-registration, and the single server provides shared data and WebSocket synchronization. Do not scale to multiple instances with this SQLite architecture. The original README describes the underlying app and its demo credentials; for hosted use follow THIS guide instead. 
-
-Official instructions: https://render.com/docs/blueprint-spec and https://render.com/docs/disks
+Do not use the legacy paid Render Blueprint to set up a new service if you want free hosting.

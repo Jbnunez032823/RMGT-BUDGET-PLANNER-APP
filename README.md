@@ -1,48 +1,6 @@
-> **WEB EDITION:** Read [START_HERE.txt](START_HERE.txt) for hosting and [WEB_EDITION_NOTES.md](WEB_EDITION_NOTES.md) for current scope and tests. The original local guide below is retained for developer reference; its local launchers and demo passwords do not apply to cloud deployment.
+# RMGT BUDGET PLANNER APP — v1.2 Blank Start Edition
 
-# RMGT BUDGET PLANNER APP
-
-**Multi-SBU Real-Time Budgeting, Forecasting, Workflow & Consolidation — academic project edition**
-
-A working, locally hosted browser application built around the requirements in **Budgeting Apps Framework — RMGT Finals** (the professor's six-page reference document). The demo is populated with **illustrative, non-real company figures** so you can use the dashboard without importing anything first.
-
-## 1. How to start the app
-
-### Windows — easiest
-
-1. Download and unzip **RMGT_BUDGET_PLANNER_APP.zip**.
-2. Install **Python 3.10 or later** if it is not already installed. During installation, check **Add Python to PATH**.
-3. Double-click **`START_RMGT_APP.bat`**.
-4. The launcher installs the Python dependencies, starts the local server, and opens your browser after the service is ready.
-5. If needed, manually open **http://127.0.0.1:8765**.
-6. Keep the terminal window open while using the application; close it to stop the server.
-
-### Mac / Linux or command-line option
-
-```bash
-cd RMGT_BUDGET_PLANNER_APP
-python3 -m pip install -r requirements.txt
-python3 run_app.py
-```
-
-Then open http://127.0.0.1:8765.
-
-**No internet connection is needed after dependencies are installed** (the optional typography font may fall back to a system font).
-
-## 2. Demo login accounts
-
-| Username | Password | Role | Access |
-|---|---|---|---|
-| `admin` | `RMGT2026!` | Corporate FP&A / Admin | All business units, macro scenarios and final release |
-| `gm_hotel` | `RMGT2026!` | SBU General Manager | Hotel plans, inputs, GM sign-off |
-| `gm_rest` | `RMGT2026!` | SBU General Manager | Restaurant plans and sign-off |
-| `gm_cafe` | `RMGT2026!` | SBU General Manager | Café plans and sign-off |
-| `gm_laundry` | `RMGT2026!` | SBU General Manager | Laundry plans and sign-off |
-| `gm_comm` | `RMGT2026!` | SBU General Manager | Commissary plans and sign-off |
-| `gm_dorm` | `RMGT2026!` | SBU General Manager | Dormtel plans and sign-off |
-| `head_cafe` | `RMGT2026!` | Department head | Café operational drivers; restricted ledger account access |
-
-Passwords are salted and hashed in the database. For a new installation you can change the shared initial password with the `RMGT_DEMO_PASSWORD` environment variable **before the database is first created**. The shared demo credentials are not intended for public deployment.
+Academic multi-SBU financial planning workspace. All six 2027 plans start at SET_UP. No financial records or approvals are preloaded. See WEB_EDITION_NOTES.md and START_HERE.txt for deployment and limitations. Cloud passwords are set only in the hosting environment, never committed to GitHub.
 
 ## 3. What you can do
 
@@ -88,7 +46,7 @@ Passwords are salted and hashed in the database. For a new installation you can 
 
 ## 5. Five-step classroom demonstration
 
-The six sample 2027 budget plans start at **BUILD** with setup and historical refresh already prepared so you can experiment immediately.
+All six 2027 budget plans start at **SET_UP**. Confirm assumptions and import approved historical records before Build.
 
 1. Select **RMGT Coffee House** and **2027**.
 2. In **03 · Build budget**, choose June. Adjust seating capacity, cover turns, or average check and click **Calculate & save month**. The linked monthly revenue and variable COS change automatically.
@@ -98,7 +56,7 @@ The six sample 2027 budget plans start at **BUILD** with setup and historical re
 6. To demonstrate approvals, move the café plan from **BUILD** to **REVIEW** as `admin`, log out, sign in as `gm_cafe` to provide the GM approval, and finally return as `admin` to **Release**. Released plans prevent further edits.
 7. Alternatively, choose **2028**, create a new plan via **Set up** and demonstrate all five stages from the beginning. The refresh gate correctly requires 12 months of 2027 actual/budget/HR data.
 
-**Demo sample data is intentionally fictional**, and release should be shown using a disposable demo copy. Deleting the database resets the entire demo.
+No sample records are preloaded. Do not delete a database containing work you want to preserve.
 
 ## 6. Import file formats
 
@@ -125,7 +83,7 @@ period_month,headcount
 3,18
 ```
 
-Choose **HR**. Prior-year coverage must include each of the twelve periods to pass the refresh gate. See `examples/` for complete 12-month sample files for the demo café.
+Choose **HR**. Prior-year coverage must include each of the twelve periods to pass the refresh gate. See `examples/` for complete 12-month zero-balance CSV templates; use only for verified zero history or replace zeros with approved records.
 
 ## 7. Data storage and safety
 
@@ -133,7 +91,7 @@ Choose **HR**. Prior-year coverage must include each of the twelve periods to pa
 - Each open browser session connected to this server receives WebSocket update notices; screens refresh when a permitted edit is saved.
 - SBU managers cannot view another SBU's data. Department heads have restricted department account input rights.
 - Edit version checks prevent silent stale writes. General Manager sign-off and corporate release are separate authorizations.
-- To reset demo data: **stop the app**, then delete `rmgt_data.sqlite3` (and its `-wal`/`-shm` companion files, if present). The next launch recreates six fictional SBUs.
+- To start an empty workspace intentionally, choose a new database path. Preserve any existing database first.
 - Keep a backup copy of the database before using real school/project data.
 
 ## 8. Framework alignment and production limitations
@@ -147,9 +105,9 @@ This is a **working, self-hosted academic prototype**, not a deployed corporate 
 - **Data refresh:** CSV imports rather than a direct NetSuite integration.
 - **Intercompany:** User-recorded matched transfer amounts (already posted in buyer COS/seller revenue) are eliminated in the corporate report; automated cross-ledger detection/matching is not implemented.
 - **Export:** Genuine Excel `.xlsx` and CSV reports are generated, but exact company-specific USALI templates/pivot views would require further customization.
-- **Security:** This is a demo: no public deployment setup, SSO/MFA, per-tenant database isolation, or independent immutable off-site audit ledger.
+- **Security:** This is a demo: no SSO/MFA, per-tenant database isolation, or independent immutable off-site audit ledger.
 
-For production, the recommended next phase is migrating the database to PostgreSQL/Supabase, implementing true RLS/ABAC, using React/AG-Grid for high-volume worksheets, adding distributed realtime, and validating accounting rules against your professor's original Annual Business Plan spreadsheet. The six-page framework provides architecture and formulas but does not supply the complete real financial planning workbook, so the demo's account list and sample amounts are illustrative.
+For production, the recommended next phase is migrating the database to PostgreSQL/Supabase, implementing true RLS/ABAC, using React/AG-Grid for high-volume worksheets, adding distributed realtime, and validating accounting rules against your professor's original Annual Business Plan spreadsheet. The six-page framework provides architecture and formulas but does not supply the complete real financial planning workbook, so the account list is an academic mapping.
 
 ## 9. Project structure
 

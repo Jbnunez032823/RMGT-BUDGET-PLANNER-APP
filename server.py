@@ -1,4 +1,4 @@
-"""RMGT BUDGET PLANNER APP — local FastAPI + SQLite collaborative demo.
+"""RMGT BUDGET PLANNER APP — FastAPI + SQLite collaborative blank-start workspace.
 Framework: six SBU types, 5 stages, USALI P&L, driver forecasts, RLS-style RBAC.
 """
 from __future__ import annotations
@@ -83,15 +83,6 @@ def put(c,sid,year,month,kind,code,amount,user=0,source='MANUAL',expected=None):
  audit(c,user,'entry',f'{sid}:{year}:{month}:{kind}:{code}','amount',None,amount)
  return 0
 
-def demo_driver(typ,year,month,idx):
- d=dict.fromkeys(FIELDS,0.0)
- presets={'HOTEL':{'capacity':96,'occupancy':68,'adr':3700,'variable_cost_pct':7},'DORMTEL':{'capacity':75,'occupancy':77,'adr':930,'variable_cost_pct':5},'RESTAURANT':{'seats':95,'turnover':2.1,'avg_check':430,'beverage_ratio':34,'variable_cost_pct':39},'CAFE':{'seats':55,'turnover':2.6,'avg_check':169,'beverage_ratio':68,'variable_cost_pct':43},'LAUNDRY':{'volume':13500,'rate':79,'variable_cost_pct':23},'COMMISSARY':{'volume':18500,'rate':91,'variable_cost_pct':38}}
- d.update(presets[typ]);factor=(1+.085*math.sin((month-1)*math.pi/6)+.014*idx)*(1+.055*(year-2026))
- if typ in ('HOTEL','DORMTEL'):d['occupancy']=round(d['occupancy']*(.96+.04*factor),2);d['adr']=round(d['adr']*factor,2)
- elif typ in ('RESTAURANT','CAFE'):d['turnover']=round(d['turnover']*factor,3)
- else:d['volume']=round(d['volume']*factor,2)
- return d
-
 def init():
  with LOCK:
   c=db()
@@ -101,7 +92,7 @@ def init():
    CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT NULL,expires_at INTEGER NOT NULL DEFAULT 0);
    CREATE TABLE IF NOT EXISTS sbus(id INTEGER PRIMARY KEY,code TEXT UNIQUE NOT NULL,name TEXT NOT NULL,business_type TEXT NOT NULL,currency TEXT DEFAULT 'PHP',is_active INTEGER DEFAULT 1);
    CREATE TABLE IF NOT EXISTS accounts(code TEXT PRIMARY KEY,name TEXT,category TEXT,usali_group TEXT);
-   CREATE TABLE IF NOT EXISTS plans(id INTEGER PRIMARY KEY,sbu_id INTEGER,year INTEGER,stage TEXT DEFAULT 'SET_UP',current_period INTEGER DEFAULT 6,inflation REAL DEFAULT 3,wage_increase REAL DEFAULT 3,utilities_increase REAL DEFAULT 4.5,discount REAL DEFAULT 0,retirement REAL DEFAULT 0,fee_rate REAL DEFAULT 2,tax_rate REAL DEFAULT 25,profit_target REAL DEFAULT 5,assumptions_confirmed INTEGER DEFAULT 0,review_note TEXT DEFAULT '',signed_by INTEGER,signed_at TEXT,released_by INTEGER,released_at TEXT,version INTEGER DEFAULT 0,UNIQUE(sbu_id,year));
+   CREATE TABLE IF NOT EXISTS plans(id INTEGER PRIMARY KEY,sbu_id INTEGER,year INTEGER,stage TEXT DEFAULT 'SET_UP',current_period INTEGER DEFAULT 1,inflation REAL DEFAULT 0,wage_increase REAL DEFAULT 0,utilities_increase REAL DEFAULT 0,discount REAL DEFAULT 0,retirement REAL DEFAULT 0,fee_rate REAL DEFAULT 0,tax_rate REAL DEFAULT 0,profit_target REAL DEFAULT 0,assumptions_confirmed INTEGER DEFAULT 0,review_note TEXT DEFAULT '',signed_by INTEGER,signed_at TEXT,released_by INTEGER,released_at TEXT,version INTEGER DEFAULT 0,UNIQUE(sbu_id,year));
    CREATE TABLE IF NOT EXISTS drivers(id INTEGER PRIMARY KEY,sbu_id INTEGER,year INTEGER,month INTEGER,capacity REAL DEFAULT 0,occupancy REAL DEFAULT 0,adr REAL DEFAULT 0,seats REAL DEFAULT 0,turnover REAL DEFAULT 0,avg_check REAL DEFAULT 0,beverage_ratio REAL DEFAULT 0,banquet_volume REAL DEFAULT 0,volume REAL DEFAULT 0,rate REAL DEFAULT 0,variable_cost_pct REAL DEFAULT 0,version INTEGER DEFAULT 0,updated_at TEXT,UNIQUE(sbu_id,year,month));
    CREATE TABLE IF NOT EXISTS budget_entries(id INTEGER PRIMARY KEY,sbu_id INTEGER,year INTEGER,month INTEGER,version_type TEXT,account_code TEXT REFERENCES accounts(code),amount REAL DEFAULT 0,version INTEGER DEFAULT 0,source TEXT DEFAULT 'MANUAL',updated_by INTEGER,updated_at TEXT,UNIQUE(sbu_id,year,month,version_type,account_code));
    CREATE TABLE IF NOT EXISTS hr_headcount(id INTEGER PRIMARY KEY,sbu_id INTEGER,year INTEGER,month INTEGER,headcount INTEGER,UNIQUE(sbu_id,year,month));
@@ -116,33 +107,14 @@ def init():
    for a in ACCOUNT_DATA:c.execute('INSERT OR IGNORE INTO accounts VALUES(?,?,?,?)',a)
    if not c.execute('SELECT 1 FROM sbus LIMIT 1').fetchone():
     units=[('RMGT-HOTEL','RMGT Grand Hotel','HOTEL'),('RMGT-REST','RMGT Bistro','RESTAURANT'),('RMGT-CAFE','RMGT Coffee House','CAFE'),('RMGT-LAUND','RMGT Laundry Hub','LAUNDRY'),('RMGT-COMM','RMGT Central Commissary','COMMISSARY'),('RMGT-DORM','RMGT Dormtel','DORMTEL')]
-    for idx,(code,name,typ) in enumerate(units):
+    for code,name,typ in units:
      sid=c.execute('INSERT INTO sbus(code,name,business_type) VALUES(?,?,?)',(code,name,typ)).lastrowid
-     c.execute("INSERT INTO plans(sbu_id,year,stage,assumptions_confirmed,review_note,capex_reviewed) VALUES(?,2027,'BUILD',1,'Illustrative demo plan',1)",(sid,))
-     for year in (2025,2026,2027):
-      for month in range(1,13):
-       d=demo_driver(typ,year,month,idx)
-       if year==2027:
-        rev_demo=driver_revenue(typ,year,month,d);hc=14+idx*3
-        c.execute('INSERT INTO manpower_plans(sbu_id,year,month,headcount,avg_wage,benefit_pct) VALUES(?,?,?,?,?,?)',(sid,year,month,hc,round(rev_demo*.16/hc,2),7.5))
-        keys=','.join(FIELDS);placeholders=','.join('?' for _ in range(len(FIELDS)+4))
-        c.execute(f'INSERT INTO drivers(sbu_id,year,month,{keys},updated_at) VALUES({placeholders})',(sid,year,month,*[d[k] for k in FIELDS],utc()))
-       rev=driver_revenue(typ,year,month,d)
-       amounts={REV[typ]:rev,COS[typ]:rev*d['variable_cost_pct']/100,'6000':rev*.16,'6010':rev*.012,'6100':rev*.023,'6110':rev*.009,'6200':rev*.035,'6210':rev*.009,'6220':rev*.024,'6230':rev*.027,'6240':rev*.045,'7000':rev*.035,'7010':rev*.007,'7020':rev*.004,'7030':rev*.02,'7100':rev*.032,'7200':rev*.013}
-       kinds=['ACTUAL','ORIGINAL_BUDGET'] if year<2027 else ['ORIGINAL_BUDGET']+(['ACTUAL'] if month<=6 else [])
-       for kind in kinds:
-        factor=1 if kind=='ORIGINAL_BUDGET' else (.94+.016*math.sin(month+idx) if year==2027 else .985+.012*math.sin(month+idx))
-        for acc,amt in amounts.items():
-         c.execute('INSERT INTO budget_entries(sbu_id,year,month,version_type,account_code,amount,source) VALUES(?,?,?,?,?,?,?)',(sid,year,month,kind,acc,round(amt*factor,2),'DEMO'))
-       if year<2027:c.execute('INSERT INTO hr_headcount(sbu_id,year,month,headcount) VALUES(?,?,?,?)',(sid,year,month,14+idx*3))
-     for mn,desc,cost in ((2,'Equipment preventive replacement',28000+idx*3200),(8,'Furniture and equipment upgrades',42000+idx*4800)):
-      c.execute('INSERT INTO capex_items(sbu_id,year,month,description,amount,created_by) VALUES(?,?,?,?,?,1)',(sid,2027,mn,desc,cost))
+     # New workspace: structure only. No financial records, historical imports,
+     # staffing, assets, internal transfers or approvals are populated automatically.
+     c.execute("INSERT INTO plans(sbu_id,year,stage) VALUES(?,2027,'SET_UP')",(sid,))
     def mkuser(name,role,sid=None,center=None):
      salt=secrets.token_hex(16);c.execute('INSERT INTO users(username,password_salt,password_hash,role,sbu_id,cost_center) VALUES(?,?,?,?,?,?)',(name,salt,passhash(ACCOUNT_PASSWORDS.get(name,PASSWORD),salt),role,sid,center))
     mkuser('admin','ADMIN');mkuser('gm_hotel','GM',1);mkuser('gm_rest','GM',2);mkuser('gm_cafe','GM',3);mkuser('gm_laundry','GM',4);mkuser('gm_comm','GM',5);mkuser('gm_dorm','GM',6);mkuser('head_cafe','HEAD',3,'F&B')
-    for month in range(1,13):
-     c.execute('INSERT INTO transfers(seller_sbu_id,buyer_sbu_id,year,month,amount,description,created_by) VALUES(4,1,2027,?,9500,?,1)',(month,'Laundry internal transfer to hotel'))
-     c.execute('INSERT INTO transfers(seller_sbu_id,buyer_sbu_id,year,month,amount,description,created_by) VALUES(5,3,2027,?,7500,?,1)',(month,'Commissary internal transfer to cafe'))
    if 'expires_at' not in {row['name'] for row in c.execute('PRAGMA table_info(sessions)')}:
     c.execute('ALTER TABLE sessions ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0')
    c.execute('DELETE FROM sessions WHERE expires_at<=?',(int(time.time()),))
