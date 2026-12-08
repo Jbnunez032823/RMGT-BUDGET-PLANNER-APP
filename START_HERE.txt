@@ -1,0 +1,22 @@
+RMGT BUDGET PLANNER APP — ONLINE DEPLOYMENT
+
+This package is prepared for Render hosting; it is not yet deployed. The host runs Python; users only use a browser. This is a single-instance academic prototype, not a production-security-certified service. It uses SQLite and the existing FastAPI app, not the professor's proposed PostgreSQL architecture.
+
+1. Extract this ZIP. Go to https://github.com/new and create a PRIVATE repository, then use Add file > Upload files. Upload the contents of this folder (including static/, examples/, requirements.txt, server.py, render.yaml); do not upload your existing database or private runtime. Commit changes. Make sure render.yaml is at the repository root.
+2. Go to https://dashboard.render.com/ and sign up or log in. Select New > Blueprint, connect GitHub, select your new repository, and review the resources and estimated charges before deploying. The render.yaml requests a paid Starter web service with a 1 GB persistent disk. The disk is necessary for durable SQLite records. Cancel if the charges are not acceptable.
+3. After the deployment is live, open the service's URL (Render assigns it; share that exact HTTPS link with your classmates and professor).
+4. In the Render service's Environment tab, retrieve the generated values for the RMGT_PASS_* variables. Each is the password for the corresponding username below. Do not publish them or share the admin password. Each user receives their own account privately. Change an account's secret via Render and redeploy to rotate it; existing sessions for that account are invalidated on startup.
+
+Accounts:
+admin       RMGT_PASS_ADMIN       Corporate FP&A (all units)
+gm_hotel    RMGT_PASS_GM_HOTEL    Hotel GM
+gm_rest     RMGT_PASS_GM_REST     Restaurant GM
+gm_cafe     RMGT_PASS_GM_CAFE     Cafe GM
+gm_laundry  RMGT_PASS_GM_LAUNDRY  Laundry GM
+gm_comm     RMGT_PASS_GM_COMM     Commissary GM
+gm_dorm     RMGT_PASS_GM_DORM     Dormtel GM
+head_cafe   RMGT_PASS_HEAD_CAFE   Cafe department head
+
+The deployed database starts with fictional sample data. Your laptop's existing data is NOT uploaded or migrated. Export your local reports for backup before any migration. Do not submit real confidential financial data to this prototype. There are eight predefined accounts, no self-registration, and the single server provides shared data and WebSocket synchronization. Do not scale to multiple instances with this SQLite architecture. The original README describes the underlying app and its demo credentials; for hosted use follow THIS guide instead. 
+
+Official instructions: https://render.com/docs/blueprint-spec and https://render.com/docs/disks
