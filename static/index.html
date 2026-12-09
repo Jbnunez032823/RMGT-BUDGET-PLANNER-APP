@@ -1,15 +1,15 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RMGT BUDGET PLANNER APP</title><meta name="theme-color" content="#111b38">
-<link rel="stylesheet" href="/static/styles.css"></head><body>
+<title>RMGT BUDGET PLANNER APP</title><meta name="theme-color" content="#302b3d">
+<link rel="stylesheet" href="/static/styles.css"><link rel="stylesheet" href="/static/retro.css?v=3"></head><body>
 <div id="login" class="login-screen">
  <div class="login-orb orb-a"></div><div class="login-orb orb-b"></div>
  <div class="login-panel"><div class="login-brand"><span class="brand-mark">R</span><span>RMGT <b>BUDGET</b><small>PLANNER APP</small></span></div>
-  <div class="login-welcome"><span class="eyebrow">FINANCIAL PLANNING WORKSPACE</span><h1>Plan with clarity.<br><em>Perform with confidence.</em></h1><p>One planning workspace for six business units, from operational drivers to corporate consolidation.</p></div>
+  <div class="login-welcome"><span class="eyebrow">FINANCIAL PLANNING WORKSPACE</span><h1>Plan your business.<br><em>Make every peso count.</em></h1><p>One planning workspace for six business units, from operational drivers to corporate consolidation.</p></div>
   <form id="login-form"><label>Username<input id="username" autocomplete="username" placeholder="Enter username" required></label><label>Password<input id="password" type="password" autocomplete="current-password" placeholder="Enter password" required></label><button type="submit" class="primary full">Sign in to workspace <span>→</span></button><p id="login-error" class="form-error"></p></form>
   <div class="demo-logins"><strong>Shared planning workspace</strong><p>Ask your project administrator for your assigned account and password.</p></div>
  </div>
- <aside class="login-story"><div class="story-caption">MANAGEMENT PLANNING SUITE / 2027</div><div class="story-metric"><span>01 — 06</span><b>From one unit<br>to the entire group.</b><p>Driver-based budgeting. Rolling forecasts. Controls that keep the numbers accountable.</p></div><div class="story-cards"><div><span>PROPERTY PERFORMANCE</span><strong>6 SBUs</strong><small>One connected ledger</small></div><div><span>FINANCIAL VISIBILITY</span><strong>12 months</strong><small>Every planning period</small></div><div><span>GOVERNANCE</span><strong>5 stages</strong><small>Setup through release</small></div></div></aside>
+ <aside class="login-story"><div class="story-caption">RMGT / RETRO MANAGEMENT SIM</div><div class="story-metric"><span>01 — 06</span><b>From one unit<br>to the entire group.</b><p>Driver-based budgeting. Rolling forecasts. Controls that keep the numbers accountable.</p></div><div class="story-cards"><div><span>PROPERTY PERFORMANCE</span><strong>6 SBUs</strong><small>One connected ledger</small></div><div><span>FINANCIAL VISIBILITY</span><strong>12 months</strong><small>Every planning period</small></div><div><span>GOVERNANCE</span><strong>5 stages</strong><small>Setup through release</small></div></div></aside>
 </div>
 <div id="workspace" class="workspace hidden">
  <aside class="sidebar"><div class="sidebar-logo"><span class="brand-mark">R</span><div>RMGT <strong>BUDGET</strong><small>PLANNER APP</small></div></div>
@@ -27,7 +27,7 @@
  <div class="sidebar-section sub">LEARNING</div>
  <a href="/static/arcade.html" target="_blank" rel="noopener" class="nav-item" style="text-decoration:none"><span class="nav-icon" aria-hidden="true">✦</span> Budget Arcade <span class="sr-only">(opens in a new tab)</span></a>
  </nav>
- <div class="sidebar-bottom"><div class="live"><span class="live-dot" id="live-dot"></span><span id="live-label">Connecting…</span></div><p>RMGT Academic Project<br>Financial planning web edition · Arcade</p></div></aside>
+ <div class="sidebar-bottom"><div class="live"><span class="live-dot" id="live-dot"></span><span id="live-label">Connecting…</span></div><p>RMGT Academic Project<br>Financial planning · Retro edition</p></div></aside>
  <div class="main-area"><header class="topbar"><div class="breadcrumb"><button class="mobile-toggle" id="menu-toggle">☰</button><span>WORKSPACE</span><span class="crumb-slash">/</span><strong id="breadcrumb-current">Executive overview</strong></div><div class="top-controls"><label class="sr-only" for="sbu-select">Business unit</label><select id="sbu-select"></select><label class="sr-only" for="year-select">Budget year</label><select id="year-select"><option>2027</option><option>2028</option><option>2029</option><option>2026</option></select><div class="avatar" id="avatar">AD</div><button class="logout" id="logout" title="Sign out">↪</button></div></header>
  <main id="app" class="app-content"><div class="loading-card">Loading financial workspace…</div></main>
  <footer class="app-footer">RMGT BUDGET PLANNER APP <span>•</span> Financial planning workspace · Game simulations are separate from the ledger. <span>•</span> PHP</footer></div>
