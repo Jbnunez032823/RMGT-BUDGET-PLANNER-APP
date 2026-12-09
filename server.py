@@ -17,6 +17,11 @@ from collections import deque
 
 ROOT=Path(__file__).resolve().parent
 DB=Path(os.getenv('RMGT_DB_PATH',str(ROOT/'rmgt_data.sqlite3')))
+DATABASE_URL=os.getenv('DATABASE_URL','').strip()
+PG=None
+if DATABASE_URL:
+ from pgstore import Store
+ PG=Store(DATABASE_URL)
 PASSWORD=os.getenv('RMGT_DEMO_PASSWORD','RMGT2026!')
 CLOUD=os.getenv('RMGT_CLOUD')=='1'
 ACCOUNT_NAMES=('admin','gm_hotel','gm_rest','gm_cafe','gm_laundry','gm_comm','gm_dorm','head_cafe')
@@ -41,6 +46,7 @@ ACCOUNT={a[0]:{'code':a[0],'name':a[1],'category':a[2],'usali_group':a[3]} for a
 
 def utc():return datetime.now(timezone.utc).isoformat(timespec='seconds')
 def db():
+ if PG:return PG.connect()
  DB.parent.mkdir(parents=True,exist_ok=True)
  c=sqlite3.connect(str(DB),timeout=10,check_same_thread=False);c.row_factory=sqlite3.Row
  c.execute('PRAGMA foreign_keys=ON');c.execute('PRAGMA journal_mode=WAL');return c
@@ -117,6 +123,8 @@ def init():
     mkuser('admin','ADMIN');mkuser('gm_hotel','GM',1);mkuser('gm_rest','GM',2);mkuser('gm_cafe','GM',3);mkuser('gm_laundry','GM',4);mkuser('gm_comm','GM',5);mkuser('gm_dorm','GM',6);mkuser('head_cafe','HEAD',3,'F&B')
    if 'expires_at' not in {row['name'] for row in c.execute('PRAGMA table_info(sessions)')}:
     c.execute('ALTER TABLE sessions ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0')
+   if not any(x['name']=='is_enabled' for x in c.execute('PRAGMA table_info(users)').fetchall()):c.execute('ALTER TABLE users ADD COLUMN is_enabled INTEGER NOT NULL DEFAULT 1')
+   c.executescript('''CREATE TABLE IF NOT EXISTS player_scores(user_id INTEGER NOT NULL,game TEXT NOT NULL,score INTEGER NOT NULL,played_at TEXT NOT NULL,PRIMARY KEY(user_id,game));''')
    c.execute('DELETE FROM sessions WHERE expires_at<=?',(int(time.time()),))
    if CLOUD:
     # Synchronize only changed passwords; preserve budgets and revoke affected sessions.
@@ -147,7 +155,7 @@ class Capex(BaseModel):month:int;description:str;amount:float
 
 def user(authorization:Optional[str]=Header(None)):
  if not authorization or not authorization.startswith('Bearer '):raise HTTPException(401,'Please sign in.')
- row=query('SELECT u.id,u.username,u.role,u.sbu_id,u.cost_center FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires_at>?',(authorization[7:],int(time.time())),True)
+ row=query('SELECT u.id,u.username,u.role,u.sbu_id,u.cost_center FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires_at>? AND u.is_enabled=1',(authorization[7:],int(time.time())),True)
  if not row:raise HTTPException(401,'Session expired; please sign in again.')
  return row
 
@@ -180,7 +188,7 @@ async def broadcast(sid,year):
 @app.get('/')
 def index():return FileResponse(ROOT/'static'/'index.html')
 @app.get('/api/health')
-def health():return {'ok':True,'app':'RMGT BUDGET PLANNER APP'}
+def health():return {'ok':True,'app':'RMGT BUDGET PLANNER APP','storage':'postgresql' if PG else 'sqlite'}
 @app.post('/api/login')
 def login(body:Login,request:Request):
  if CLOUD:
@@ -195,7 +203,7 @@ def login(body:Login,request:Request):
    if len(attempts)>=20:raise HTTPException(429,'Too many login attempts. Try again in a minute.')
    attempts.append(now)
  r=query('SELECT * FROM users WHERE username=?',(body.username.strip(),),True)
- if not r or not hmac.compare_digest(passhash(body.password,r['password_salt']),r['password_hash']):raise HTTPException(401,'Incorrect username or password.')
+ if not r or not r['is_enabled'] or not hmac.compare_digest(passhash(body.password,r['password_salt']),r['password_hash']):raise HTTPException(401,'Incorrect username or password.')
  token=secrets.token_urlsafe(32)
  with LOCK:
   c=db();c.execute('DELETE FROM sessions WHERE expires_at<=?',(int(time.time()),));c.execute('INSERT INTO sessions(token,user_id,expires_at) VALUES(?,?,?)',(token,r['id'],int(time.time())+43200));c.commit();c.close()
@@ -209,7 +217,7 @@ def logout(authorization:Optional[str]=Header(None),u=Depends(user)):
 def me(u=Depends(user)):return u
 @app.websocket('/ws')
 async def ws_connected(ws:WebSocket,token:str=''):
- u=query('SELECT u.id,u.role,u.sbu_id FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires_at>?',(token,int(time.time())),True)
+ u=query('SELECT u.id,u.role,u.sbu_id FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires_at>? AND u.is_enabled=1',(token,int(time.time())),True)
  if not u:await ws.close(code=1008);return
  await ws.accept();SOCKETS[ws]={**u,'_token':token}
  try:
@@ -703,7 +711,78 @@ def export_excel(year:int=2027,version:str='ORIGINAL_BUDGET',u=Depends(user)):
  data=make_xlsx([('Executive P&L',summary),('Detailed Ledger',ledger),('Monthly Trends',monthly),('Operational Drivers',drivers),('Intercompany',transfers)])
  return StreamingResponse(data,media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="RMGT_{year}_{version}.xlsx"'})
 
+# Peso Town additions. Administrative changes are separate from approved plan amounts.
+class RenameUnit(BaseModel):name:str
+class UserEdit(BaseModel):username:str;role:str;sbu_id:Optional[int]=None;cost_center:Optional[str]=None;password:str='';enabled:bool=True
+class Score(BaseModel):game:str;score:int
+GAME_NAMES={'boss','shop','detect','cafe','crisis','hotel','restaurant','cashier','laundry','tycoon'}
+
+def require_admin(u):
+ if u['role']!='ADMIN':raise HTTPException(403,'Administrator required.')
+
+@app.put('/api/town/units/{sid}')
+async def rename_unit(sid:int,body:RenameUnit,u=Depends(user)):
+ require_admin(u);name=body.name.strip()
+ if not 1<=len(name)<=100:raise HTTPException(400,'Enter a name of 1–100 characters.')
+ with LOCK:
+  c=db()
+  try:
+   old=c.execute('SELECT name FROM sbus WHERE id=?',(sid,)).fetchone()
+   if not old:raise HTTPException(404,'Business not found.')
+   c.execute('UPDATE sbus SET name=? WHERE id=?',(name,sid));audit(c,u['id'],'sbu',sid,'name',old['name'],name);c.commit()
+  finally:c.close()
+ for p in query('SELECT year FROM plans WHERE sbu_id=?',(sid,)):await broadcast(sid,p['year'])
+ return {'ok':True}
+
+@app.get('/api/town/users')
+def town_users(u=Depends(user)):
+ require_admin(u)
+ return {'users':query('SELECT id,username,role,sbu_id,cost_center,is_enabled FROM users ORDER BY id'),'managed':list(ACCOUNT_NAMES) if CLOUD else ['admin']}
+
+@app.post('/api/town/users')
+@app.put('/api/town/users')
+def edit_user(body:UserEdit,u=Depends(user)):
+ require_admin(u);name=body.username.strip().lower();role=body.role
+ import re
+ if not re.fullmatch(r'[a-z0-9_]{3,40}',name) or role not in ('ADMIN','GM','HEAD'):raise HTTPException(400,'Use 3–40 letters, digits or underscores and a valid role.')
+ if name in (ACCOUNT_NAMES if CLOUD else ('admin',)):raise HTTPException(400,'This bootstrap account is managed in hosting settings.')
+ if role!='ADMIN' and not query('SELECT id FROM sbus WHERE id=? AND is_active=1',(body.sbu_id,),True):raise HTTPException(400,'Choose an existing business.')
+ if role=='HEAD' and body.cost_center not in {a['usali_group'] for a in ACCOUNT.values()}:raise HTTPException(400,'Choose a valid cost center.')
+ if body.password and (len(body.password)<16 or len(body.password)>256 or body.password in ACCOUNT_PASSWORDS.values()):raise HTTPException(400,'Use a new password of 16–256 characters, not a bootstrap password.')
+ with LOCK:
+  c=db()
+  try:
+   old=c.execute('SELECT * FROM users WHERE username=?',(name,)).fetchone()
+   if old and old['id']==u['id']:raise HTTPException(400,'You cannot change your own role or disable yourself here.')
+   if not old and not body.password:raise HTTPException(400,'New accounts need a password.')
+   salt=secrets.token_hex(16) if body.password else old['password_salt'];ph=passhash(body.password,salt) if body.password else old['password_hash']
+   sid=body.sbu_id if role!='ADMIN' else None;center=body.cost_center if role=='HEAD' else None
+   if old:
+    c.execute('UPDATE users SET role=?,sbu_id=?,cost_center=?,password_salt=?,password_hash=?,is_enabled=? WHERE id=?',(role,sid,center,salt,ph,int(body.enabled),old['id']));c.execute('DELETE FROM sessions WHERE user_id=?',(old['id'],))
+   else:c.execute('INSERT INTO users(username,role,sbu_id,cost_center,password_salt,password_hash,is_enabled) VALUES(?,?,?,?,?,?,?)',(name,role,sid,center,salt,ph,int(body.enabled)))
+   audit(c,u['id'],'user',name,'account configuration',None,{'role':role,'enabled':body.enabled});c.commit()
+  finally:c.close()
+ return {'ok':True}
+
+@app.get('/api/town/scores')
+def scores(u=Depends(user)):
+ return {'scores':query('SELECT p.game,p.score,p.played_at,u.username FROM player_scores p JOIN users u ON u.id=p.user_id WHERE u.is_enabled=1 ORDER BY p.score DESC LIMIT 100'),'mine':query('SELECT game,score FROM player_scores WHERE user_id=?',(u['id'],))}
+
+@app.post('/api/town/scores')
+def score(body:Score,u=Depends(user)):
+ if body.game not in GAME_NAMES or not 0<=body.score<=100:raise HTTPException(400,'Invalid practice score.')
+ with LOCK:
+  c=db()
+  try:
+   old=c.execute('SELECT score FROM player_scores WHERE user_id=? AND game=?',(u['id'],body.game)).fetchone()
+   if old is None or body.score>old['score']:
+    c.execute('INSERT INTO player_scores(user_id,game,score,played_at) VALUES(?,?,?,?) ON CONFLICT(user_id,game) DO UPDATE SET score=excluded.score,played_at=excluded.played_at',(u['id'],body.game,body.score,utc()))
+   c.commit()
+  finally:c.close()
+ return {'ok':True}
+
 if __name__=='__main__':
  port=int(os.getenv('RMGT_PORT','8765'))
  print(f'\nRMGT BUDGET PLANNER APP: http://127.0.0.1:{port}\nDemo: admin / {PASSWORD}\n')
  uvicorn.run(app,host='127.0.0.1',port=port)
+

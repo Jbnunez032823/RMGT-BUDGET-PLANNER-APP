@@ -55,11 +55,11 @@ function workflow(){const stage=S.detail?.plan.stage||'SET_UP';const idx=Math.ma
 function selectMonth(){return `<select class="input-sm" id="month-select">${MONTHS.map((m,i)=>`<option value="${i+1}" ${i+1===S.month?'selected':''}>${m} ${S.year}</option>`).join('')}</select>`}
 function render(){
  document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===S.view));
- $('breadcrumb-current').textContent=HEADINGS[S.view];document.querySelector('.sidebar').classList.remove('open');
+ $('breadcrumb-current').textContent=HEADINGS[S.view]||({town:'Peso Town map',health:'Financial health',manage:'Manage workspace'})[S.view];document.querySelector('.sidebar').classList.remove('open');
  if(!S.detail&&['setup','refresh','build','approval'].includes(S.view)){
   $('app').innerHTML=b(HEADINGS[S.view],'Create a new plan to use this module.')+panel('No budget plan found',`<p>There is no ${S.year} budget for ${esc(currentUnit()?.name)}. Create one to begin the mandatory five-stage workflow.</p><button class="primary" data-action="new-plan">+ Start ${S.year} budget</button>`);return;
  }
- const views={overview:overview,setup:setupView,refresh:refreshView,build:buildView,reports:reportsView,approval:approvalView,forecast:forecastView,consolidation:consolidationView,audit:auditView};
+ const views={...(window.townViews||{}),overview:()=>overview()+(window.townHealthSummary?.()||''),setup:setupView,refresh:refreshView,build:buildView,reports:reportsView,approval:approvalView,forecast:forecastView,consolidation:consolidationView,audit:auditView};
  try{$('app').innerHTML=views[S.view]();}catch(e){console.error(e);$('app').innerHTML=`<div class="loading-card">Unable to show page: ${esc(e.message)}</div>`}
 }
 function chart(series){
@@ -151,7 +151,7 @@ function auditView(){
  +`<div class="info-strip">Each audit entry includes a timestamp, user, old value and new value, plus a cryptographic hash linked to the previous entry. This is a tamper-evident demo control, not a substitute for a protected external audit service.</div>`;
 }
 async function guarded(task){if(S.busy)return;S.busy=true;try{await task();}catch(e){toast(e.message,true);console.error(e)}finally{S.busy=false}}
-async function mutated(message='Saved successfully.'){await refresh(true);toast(message)}
+async function mutated(message='Saved successfully.'){await refresh(true);window.rmgtSaved?.();toast(message)}
 function formNumbers(form,fields){return Object.fromEntries(fields.map(k=>[k,Number(form.elements[k].value)]))}
 async function actions(action,target){
  const sid=S.sbu,year=S.year,root=`/api/sbus/${sid}/plans/${year}`;
@@ -187,7 +187,7 @@ async function actions(action,target){
 }
 document.addEventListener('click',e=>{
  const nav=e.target.closest('[data-view]');if(nav){e.preventDefault();S.view=nav.dataset.view;S.forecast=null;
-  if(S.view==='audit'){guarded(async()=>{S.audit=await api('/api/audit?limit=100');render()})}else render();return;}
+  if(S.view==='manage'){guarded(async()=>{await window.loadTownUsers?.();render()})}else if(S.view==='audit'){guarded(async()=>{S.audit=await api('/api/audit?limit=100');render()})}else render();return;}
  const month=e.target.closest('[data-month]');if(month){S.month=+month.dataset.month;render();return;}
  const button=e.target.closest('[data-action]');if(button){e.preventDefault();guarded(()=>actions(button.dataset.action,button));}
 });
@@ -198,6 +198,7 @@ document.addEventListener('submit',e=>{
    $('login-error').textContent='';try{await signIn($('username').value.trim(),$('password').value);toast('Welcome to RMGT Budget Planner.');}catch(error){$('login-error').textContent=error.message}return;
   }
   const root=`/api/sbus/${S.sbu}/plans/${S.year}`;
+  if(window.handleTownForm && await window.handleTownForm(form))return;
   if(form.id==='sbu-form'){
    const result=await api('/api/sbus','POST',{code:form.elements.code.value,name:form.elements.name.value,business_type:form.elements.business_type.value});
    await api('/api/plans','POST',{sbu_id:result.id,year:S.year});S.sbu=result.id;S.view='setup';await mutated('Business unit registered with a new plan.');return;
