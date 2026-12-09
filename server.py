@@ -1,4 +1,4 @@
-"""RMGT BUDGET PLANNER APP — FastAPI + SQLite collaborative blank-start workspace.
+"""RMGT Budget Planner — FastAPI + SQLite collaborative blank-start workspace.
 Framework: six SBU types, 5 stages, USALI P&L, driver forecasts, RLS-style RBAC.
 """
 from __future__ import annotations
@@ -13,11 +13,19 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import uvicorn
 import time
+import re, contextvars
+from urllib.parse import parse_qs
 from collections import deque
 
 ROOT=Path(__file__).resolve().parent
 DB=Path(os.getenv('RMGT_DB_PATH',str(ROOT/'rmgt_data.sqlite3')))
-DATABASE_URL=os.getenv('DATABASE_URL','').strip()
+PRIVATE_LOGIN=os.getenv('RMGT_PRIVATE_LOGIN')=='1'
+DATABASE_URL=os.getenv('DATABASE_URL','').strip() if PRIVATE_LOGIN else ''
+GUEST_ROOT=Path(os.getenv('RMGT_GUEST_DIR',str(DB.parent/'rmgt_guest_workspaces')))
+GUEST_TTL=86400
+GUEST_LIMIT=100
+GUEST_PATH=contextvars.ContextVar('guest_path',default=None)
+GUEST_RE=re.compile(r'guest_[A-Za-z0-9_-]{43}')
 PG=None
 if DATABASE_URL:
  from pgstore import Store
@@ -26,11 +34,11 @@ PASSWORD=os.getenv('RMGT_DEMO_PASSWORD','RMGT2026!')
 CLOUD=os.getenv('RMGT_CLOUD')=='1'
 ACCOUNT_NAMES=('admin','gm_hotel','gm_rest','gm_cafe','gm_laundry','gm_comm','gm_dorm','head_cafe')
 ACCOUNT_PASSWORDS={name:os.getenv('RMGT_PASS_'+name.upper(),'') for name in ACCOUNT_NAMES} if CLOUD else {}
-if CLOUD and (any(len(v)<16 or v=='RMGT2026!' for v in ACCOUNT_PASSWORDS.values()) or len(set(ACCOUNT_PASSWORDS.values()))!=len(ACCOUNT_NAMES)):
+if PRIVATE_LOGIN and CLOUD and (any(len(v)<16 or v=='RMGT2026!' for v in ACCOUNT_PASSWORDS.values()) or len(set(ACCOUNT_PASSWORDS.values()))!=len(ACCOUNT_NAMES)):
  raise RuntimeError('Cloud requires eight distinct account passwords, each at least 16 characters.')
 LOGIN_ATTEMPTS=defaultdict(deque)
 
-app=FastAPI(title='RMGT BUDGET PLANNER APP')
+app=FastAPI(title='RMGT Budget Planner')
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 LOCK=threading.RLock(); SOCKETS={}
 TYPES=['HOTEL','RESTAURANT','CAFE','LAUNDRY','COMMISSARY','DORMTEL']
@@ -46,9 +54,11 @@ ACCOUNT={a[0]:{'code':a[0],'name':a[1],'category':a[2],'usali_group':a[3]} for a
 
 def utc():return datetime.now(timezone.utc).isoformat(timespec='seconds')
 def db():
- if PG:return PG.connect()
- DB.parent.mkdir(parents=True,exist_ok=True)
- c=sqlite3.connect(str(DB),timeout=10,check_same_thread=False);c.row_factory=sqlite3.Row
+ path=GUEST_PATH.get()
+ if not path and PG:return PG.connect()
+ path=path or DB
+ path.parent.mkdir(parents=True,exist_ok=True)
+ c=sqlite3.connect(str(path),timeout=10,check_same_thread=False);c.row_factory=sqlite3.Row
  c.execute('PRAGMA foreign_keys=ON');c.execute('PRAGMA journal_mode=WAL');return c
 
 def query(sql,params=(),one=False):
@@ -120,13 +130,16 @@ def init():
      c.execute("INSERT INTO plans(sbu_id,year,stage) VALUES(?,2027,'SET_UP')",(sid,))
     def mkuser(name,role,sid=None,center=None):
      salt=secrets.token_hex(16);c.execute('INSERT INTO users(username,password_salt,password_hash,role,sbu_id,cost_center) VALUES(?,?,?,?,?,?)',(name,salt,passhash(ACCOUNT_PASSWORDS.get(name,PASSWORD),salt),role,sid,center))
-    mkuser('admin','ADMIN');mkuser('gm_hotel','GM',1);mkuser('gm_rest','GM',2);mkuser('gm_cafe','GM',3);mkuser('gm_laundry','GM',4);mkuser('gm_comm','GM',5);mkuser('gm_dorm','GM',6);mkuser('head_cafe','HEAD',3,'F&B')
+    if GUEST_PATH.get():
+     salt=secrets.token_hex(16);c.execute('INSERT INTO users(username,password_salt,password_hash,role) VALUES(?,?,?,?)',('visitor',salt,passhash(secrets.token_urlsafe(32),salt),'ADMIN'))
+    else:
+     mkuser('admin','ADMIN');mkuser('gm_hotel','GM',1);mkuser('gm_rest','GM',2);mkuser('gm_cafe','GM',3);mkuser('gm_laundry','GM',4);mkuser('gm_comm','GM',5);mkuser('gm_dorm','GM',6);mkuser('head_cafe','HEAD',3,'F&B')
    if 'expires_at' not in {row['name'] for row in c.execute('PRAGMA table_info(sessions)')}:
     c.execute('ALTER TABLE sessions ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0')
    if not any(x['name']=='is_enabled' for x in c.execute('PRAGMA table_info(users)').fetchall()):c.execute('ALTER TABLE users ADD COLUMN is_enabled INTEGER NOT NULL DEFAULT 1')
    c.executescript('''CREATE TABLE IF NOT EXISTS player_scores(user_id INTEGER NOT NULL,game TEXT NOT NULL,score INTEGER NOT NULL,played_at TEXT NOT NULL,PRIMARY KEY(user_id,game));''')
    c.execute('DELETE FROM sessions WHERE expires_at<=?',(int(time.time()),))
-   if CLOUD:
+   if CLOUD and not GUEST_PATH.get():
     # Synchronize only changed passwords; preserve budgets and revoke affected sessions.
     for name,password in ACCOUNT_PASSWORDS.items():
      row=c.execute('SELECT * FROM users WHERE username=?',(name,)).fetchone()
@@ -137,7 +150,7 @@ def init():
       c.execute('DELETE FROM sessions WHERE user_id=?',(row['id'],))
    c.commit()
   finally:c.close()
-init()
+if PRIVATE_LOGIN:init()
 
 class Login(BaseModel):username:str;password:str
 class NewSBU(BaseModel):code:str;name:str;business_type:str
@@ -154,9 +167,11 @@ class Manpower(BaseModel):month:int;headcount:int;avg_wage:float;benefit_pct:flo
 class Capex(BaseModel):month:int;description:str;amount:float
 
 def user(authorization:Optional[str]=Header(None)):
- if not authorization or not authorization.startswith('Bearer '):raise HTTPException(401,'Please sign in.')
+ if not authorization or not authorization.startswith('Bearer '):raise HTTPException(401,'Start a budgeting session first.')
+ if not GUEST_PATH.get() and not PRIVATE_LOGIN:raise HTTPException(401,'Start a new budgeting session.')
  row=query('SELECT u.id,u.username,u.role,u.sbu_id,u.cost_center FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires_at>? AND u.is_enabled=1',(authorization[7:],int(time.time())),True)
  if not row:raise HTTPException(401,'Session expired; please sign in again.')
+ if GUEST_PATH.get():row['guest']=True
  return row
 
 def access(u,sid,role=None,account=None):
@@ -176,6 +191,7 @@ def editable(u,sid,year,stages=('BUILD',),roles=('ADMIN','GM','HEAD')):
 
 async def broadcast(sid,year):
  for ws,u in list(SOCKETS.items()):
+  if u.get('_realm')!=GUEST_PATH.get():continue
   if not query('SELECT token FROM sessions WHERE token=? AND expires_at>?',(u['_token'],int(time.time())),True):
    SOCKETS.pop(ws,None)
    try:await ws.close(code=1008)
@@ -188,9 +204,60 @@ async def broadcast(sid,year):
 @app.get('/')
 def index():return FileResponse(ROOT/'static'/'index.html')
 @app.get('/api/health')
-def health():return {'ok':True,'app':'RMGT BUDGET PLANNER APP','storage':'postgresql' if PG else 'sqlite'}
+def health():return {'ok':True,'app':'RMGT Budget Planner','storage':('postgresql' if PG else 'sqlite') if PRIVATE_LOGIN and not GUEST_PATH.get() else 'guest-sqlite-temporary','guest_mode':True}
+
+# Guest tokens are high-entropy capabilities for a single isolated practice database.
+def guest_file(token):
+ if not GUEST_RE.fullmatch(token):return None
+ return GUEST_ROOT/(hashlib.sha256(token.encode()).hexdigest()+'.sqlite3')
+
+class GuestRouting:
+ def __init__(self,app):self.app=app
+ async def __call__(self,scope,receive,send):
+  token=''
+  if scope['type']=='http':
+   auth=dict(scope.get('headers',[])).get(b'authorization',b'').decode('latin1')
+   if auth.startswith('Bearer '):token=auth[7:]
+  elif scope['type']=='websocket':token=parse_qs(scope.get('query_string',b'').decode('latin1')).get('token',[''])[0]
+  path=guest_file(token)
+  if path and not path.is_file():path=None
+  marker=GUEST_PATH.set(path)
+  try:await self.app(scope,receive,send)
+  finally:GUEST_PATH.reset(marker)
+
+app.add_middleware(GuestRouting)
+GUEST_ATTEMPTS=defaultdict(deque)
+GUEST_GLOBAL=deque()
+@app.post('/api/guest')
+def start_guest(request:Request):
+ now=time.time();key=request.client.host if request.client else 'unknown'
+ with LOCK:
+  for k in list(GUEST_ATTEMPTS):
+   if not GUEST_ATTEMPTS[k] or GUEST_ATTEMPTS[k][-1]<now-60:del GUEST_ATTEMPTS[k]
+  attempts=GUEST_ATTEMPTS[key]
+  while attempts and attempts[0]<now-60:attempts.popleft()
+  while GUEST_GLOBAL and GUEST_GLOBAL[0]<now-60:GUEST_GLOBAL.popleft()
+  if len(attempts)>=8 or len(GUEST_GLOBAL)>=30:raise HTTPException(429,'Too many new workspaces. Please try again in a minute.')
+  attempts.append(now);GUEST_GLOBAL.append(now)
+  GUEST_ROOT.mkdir(parents=True,exist_ok=True)
+  for old in GUEST_ROOT.glob('*.sqlite3'):
+   if old.stat().st_mtime<now-GUEST_TTL-3600 and old not in [v.get('_realm') for v in SOCKETS.values()]:
+    for f in (old,Path(str(old)+'-wal'),Path(str(old)+'-shm')):f.unlink(missing_ok=True)
+  if len(list(GUEST_ROOT.glob('*.sqlite3')))>=GUEST_LIMIT:raise HTTPException(503,'Practice workspace capacity reached. Please try again later.')
+  token='guest_'+secrets.token_urlsafe(32);path=guest_file(token);marker=GUEST_PATH.set(path)
+  try:
+   init();c=db()
+   try:
+    r=c.execute("SELECT id FROM users WHERE username='visitor'").fetchone();c.execute('INSERT INTO sessions(token,user_id,expires_at) VALUES(?,?,?)',(token,r['id'],int(now)+GUEST_TTL));c.commit()
+   finally:c.close()
+  finally:GUEST_PATH.reset(marker)
+ return {'token':token,'expires_in':GUEST_TTL}
+
+@app.get('/favicon.ico',include_in_schema=False)
+def favicon():return FileResponse(ROOT/'static'/'favicon.ico',media_type='image/x-icon')
 @app.post('/api/login')
 def login(body:Login,request:Request):
+ if not PRIVATE_LOGIN or GUEST_PATH.get():raise HTTPException(403,'Password login is disabled in public practice mode.')
  if CLOUD:
   now=time.monotonic(); key=request.client.host if request.client else 'unknown'
   with LOCK:
@@ -217,9 +284,10 @@ def logout(authorization:Optional[str]=Header(None),u=Depends(user)):
 def me(u=Depends(user)):return u
 @app.websocket('/ws')
 async def ws_connected(ws:WebSocket,token:str=''):
+ if not GUEST_PATH.get() and not PRIVATE_LOGIN:await ws.close(code=1008);return
  u=query('SELECT u.id,u.role,u.sbu_id FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires_at>? AND u.is_enabled=1',(token,int(time.time())),True)
  if not u:await ws.close(code=1008);return
- await ws.accept();SOCKETS[ws]={**u,'_token':token}
+ await ws.accept();SOCKETS[ws]={**u,'_token':token,'_realm':GUEST_PATH.get()}
  try:
   while True:await ws.receive_text()
  except WebSocketDisconnect:pass
@@ -445,13 +513,13 @@ async def advance(sid:int,year:int,u=Depends(user)):
 
 @app.post('/api/sbus/{sid}/plans/{year}/signoff')
 async def signoff(sid:int,year:int,u=Depends(user)):
- access(u,sid,('GM',));p=plan(sid,year)
+ access(u,sid,('ADMIN','GM') if u.get('guest') else ('GM',));p=plan(sid,year)
  if p['stage']!='REVIEW':raise HTTPException(409,'Review stage is required.')
  qc=quality(sid,year)
  if not qc['pass']:raise HTTPException(409,'QC failed: '+' '.join(qc['issues']))
  with LOCK:
   c=db();c.execute('UPDATE plans SET signed_by=?,signed_at=?,version=version+1 WHERE sbu_id=? AND year=?',(u['id'],utc(),sid,year))
-  audit(c,u['id'],'approval',f'{sid}:{year}','gm_signoff',None,u['username']);c.commit();c.close()
+  audit(c,u['id'],'approval',f'{sid}:{year}','practice_gm_signoff' if u.get('guest') else 'gm_signoff',None,u['username']);c.commit();c.close()
  await broadcast(sid,year);return {'ok':True}
 
 @app.post('/api/sbus/{sid}/plans/{year}/release')
@@ -736,12 +804,14 @@ async def rename_unit(sid:int,body:RenameUnit,u=Depends(user)):
 
 @app.get('/api/town/users')
 def town_users(u=Depends(user)):
+ if u.get('guest'):raise HTTPException(403,'Account management is not available in public practice mode.')
  require_admin(u)
  return {'users':query('SELECT id,username,role,sbu_id,cost_center,is_enabled FROM users ORDER BY id'),'managed':list(ACCOUNT_NAMES) if CLOUD else ['admin']}
 
 @app.post('/api/town/users')
 @app.put('/api/town/users')
 def edit_user(body:UserEdit,u=Depends(user)):
+ if u.get('guest'):raise HTTPException(403,'Account management is not available in public practice mode.')
  require_admin(u);name=body.username.strip().lower();role=body.role
  import re
  if not re.fullmatch(r'[a-z0-9_]{3,40}',name) or role not in ('ADMIN','GM','HEAD'):raise HTTPException(400,'Use 3–40 letters, digits or underscores and a valid role.')
@@ -764,13 +834,33 @@ def edit_user(body:UserEdit,u=Depends(user)):
   finally:c.close()
  return {'ok':True}
 
+def guest_scores_db():
+ GUEST_ROOT.mkdir(parents=True,exist_ok=True)
+ c=sqlite3.connect(str(GUEST_ROOT/'leaderboard.db'));c.row_factory=sqlite3.Row
+ c.execute('CREATE TABLE IF NOT EXISTS scores(visitor TEXT,username TEXT,game TEXT,score INTEGER,played_at TEXT,PRIMARY KEY(visitor,game))')
+ c.execute('DELETE FROM scores WHERE played_at<?',(datetime.fromtimestamp(time.time()-7*86400,timezone.utc).isoformat(timespec='seconds'),));c.commit();return c
+
 @app.get('/api/town/scores')
 def scores(u=Depends(user)):
+ if u.get('guest'):
+  with LOCK:
+   c=guest_scores_db()
+   try:
+    return {'scores':[dict(r) for r in c.execute('SELECT game,score,played_at,username FROM scores ORDER BY score DESC LIMIT 100')],'mine':[dict(r) for r in c.execute('SELECT game,score FROM scores WHERE visitor=?',(GUEST_PATH.get().stem,))]}
+   finally:c.close()
  return {'scores':query('SELECT p.game,p.score,p.played_at,u.username FROM player_scores p JOIN users u ON u.id=p.user_id WHERE u.is_enabled=1 ORDER BY p.score DESC LIMIT 100'),'mine':query('SELECT game,score FROM player_scores WHERE user_id=?',(u['id'],))}
 
 @app.post('/api/town/scores')
 def score(body:Score,u=Depends(user)):
  if body.game not in GAME_NAMES or not 0<=body.score<=100:raise HTTPException(400,'Invalid practice score.')
+ if u.get('guest'):
+  visitor=GUEST_PATH.get().stem
+  with LOCK:
+   c=guest_scores_db()
+   try:
+    c.execute('INSERT INTO scores(visitor,username,game,score,played_at) VALUES(?,?,?,?,?) ON CONFLICT(visitor,game) DO UPDATE SET score=excluded.score,played_at=excluded.played_at WHERE excluded.score>scores.score',(visitor,'Player '+visitor[:6],body.game,body.score,utc()));c.commit()
+   finally:c.close()
+  return {'ok':True}
  with LOCK:
   c=db()
   try:
@@ -783,6 +873,6 @@ def score(body:Score,u=Depends(user)):
 
 if __name__=='__main__':
  port=int(os.getenv('RMGT_PORT','8765'))
- print(f'\nRMGT BUDGET PLANNER APP: http://127.0.0.1:{port}\nDemo: admin / {PASSWORD}\n')
+ print(f'\nRMGT Budget Planner: http://127.0.0.1:{port}\nPublic practice mode\n')
  uvicorn.run(app,host='127.0.0.1',port=port)
 

@@ -1,7 +1,7 @@
-/* RMGT BUDGET PLANNER APP — no build tool, CDN, or frontend dependency required. */
+/* RMGT Budget Planner — no build tool, CDN, or frontend dependency required. */
 const S={token:sessionStorage.getItem('rmgt_token')||'',user:null,year:2027,sbu:1,month:1,view:'overview',version:'ORIGINAL_BUDGET',boot:null,detail:null,report:null,forecast:null,audit:null,ws:null,busy:false};
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const HEADINGS={overview:'Executive overview',setup:'Set up assumptions',refresh:'Refresh data',build:'Build the budget',reports:'Performance reports',approval:'QC & release',forecast:'Forecast laboratory',consolidation:'Group consolidation',audit:'Audit history'};
+const HEADINGS={overview:'Executive overview',setup:'Set up assumptions',refresh:'Refresh data',build:'Build the budget',reports:'Performance reports',approval:'QC & release',forecast:'Forecast laboratory',consolidation:'Group consolidation',audit:'Audit history',dictionary:'Budget Dictionary'};
 const ICONS={HOTEL:'H',RESTAURANT:'R',CAFE:'C',LAUNDRY:'L',COMMISSARY:'P',DORMTEL:'D'};
 const STAGES=['SET_UP','REFRESH','BUILD','REVIEW','RELEASED'];const STAGE_LABEL=['Set up','Refresh','Build','Review','Release'];
 const $=(id)=>document.getElementById(id);
@@ -25,9 +25,12 @@ async function api(path,method='GET',payload=null,opts={}){
  if(!response.ok){let out={};try{out=await response.json()}catch{};if(response.status===401){if(!opts.noSignout){S.token='';sessionStorage.removeItem('rmgt_token');showLogin();}}throw new Error(typeof out.detail==='string'?out.detail:('Request failed ('+response.status+')'));}
  return opts.raw?response:response.json();
 }
-function showLogin(){$('login').classList.remove('hidden');$('workspace').classList.add('hidden');if(S.ws)S.ws.close();}
+function showLogin(){$('login').classList.remove('hidden');$('workspace').classList.add('hidden');if(S.ws){const ws=S.ws;S.ws=null;ws.close();}}
 function showWorkspace(){$('login').classList.add('hidden');$('workspace').classList.remove('hidden');}
-async function signIn(username,password){let r;try{r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});}catch{throw Error('Cannot reach the server. Check your internet connection and try again.');}let v;try{v=await r.json()}catch{throw Error('The hosting server is temporarily unavailable. Please try again.');}if(!r.ok)throw Error(v.detail||'Sign in failed');S.token=v.token;sessionStorage.setItem('rmgt_token',v.token);S.user=v.user;await initialize();}
+async function startBudgeting(){
+ if(S.token.startsWith('guest_')){try{await api('/api/me','GET',null,{noSignout:true});await initialize();return;}catch{S.token='';sessionStorage.removeItem('rmgt_token');}}
+ const v=await api('/api/guest','POST',null,{noSignout:true});S.token=v.token;sessionStorage.setItem('rmgt_token',v.token);await initialize();
+}
 async function initialize(){
  S.user=await api('/api/me');if(S.user.sbu_id)S.sbu=S.user.sbu_id;$('year-select').innerHTML=Array.from({length:16},(_,i)=>`<option value="${2025+i}">${2025+i}</option>`).join('');showWorkspace();connectWebSocket();await refresh();
 }
@@ -47,7 +50,7 @@ async function refresh(silent=false){
   if(hasPlan)requests.push(api(`/api/sbus/${S.sbu}/plans/${S.year}`));
   const [report,detail]=await Promise.all(requests);S.report=report;S.detail=hasPlan?detail:null;
   $('sbu-select').innerHTML=S.boot.units.map(u=>`<option value="${u.id}" ${u.id===+S.sbu?'selected':''}>${esc(u.name)}</option>`).join('');
-  $('year-select').value=S.year;const av=String(S.user.username).split('_').map(x=>x.charAt(0)).slice(0,2).join('').toUpperCase();$('avatar').textContent=av;
+  $('year-select').value=S.year;const av=String(S.user.username).split('_').map(x=>x.charAt(0)).slice(0,2).join('').toUpperCase();$('avatar').textContent=S.user.guest?'P':av;$('avatar').title=S.user.guest?'Practice visitor':S.user.username;
   render();if(!silent)toast('Workspace data is up to date.');
  }catch(e){if(!silent)toast(e.message,true);$('app').innerHTML=`<div class="loading-card">${esc(e.message)}</div>`;}
 }
@@ -59,7 +62,7 @@ function render(){
  if(!S.detail&&['setup','refresh','build','approval'].includes(S.view)){
   $('app').innerHTML=b(HEADINGS[S.view],'Create a new plan to use this module.')+panel('No budget plan found',`<p>There is no ${S.year} budget for ${esc(currentUnit()?.name)}. Create one to begin the mandatory five-stage workflow.</p><button class="primary" data-action="new-plan">+ Start ${S.year} budget</button>`);return;
  }
- const views={...(window.townViews||{}),overview:()=>overview()+(window.townHealthSummary?.()||''),setup:setupView,refresh:refreshView,build:buildView,reports:reportsView,approval:approvalView,forecast:forecastView,consolidation:consolidationView,audit:auditView};
+ const views={...(window.townViews||{}),overview:()=>overview()+(window.townHealthSummary?.()||''),setup:setupView,refresh:refreshView,build:buildView,reports:reportsView,approval:approvalView,forecast:forecastView,consolidation:consolidationView,audit:auditView,dictionary:()=>window.budgetDictionaryView()};
  try{$('app').innerHTML=views[S.view]();}catch(e){console.error(e);$('app').innerHTML=`<div class="loading-card">Unable to show page: ${esc(e.message)}</div>`}
 }
 function chart(series){
@@ -129,7 +132,7 @@ function approvalView(){
  const checks=q.pass?`<ul class="checklist ok"><li>12 historical periods, operational schedules and EBITDA targets validated.</li><li>Variance justifications and financial mappings are complete.</li><li>All automated release QC checks passed.</li></ul>`:`<ul class="checklist">${q.issues.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
  return b('Quality control & approval','Step 05 · Confirm completeness, sign off as GM, and lock the released budget.',stageTag(p.stage))+workflow()
  +`<div class="grid-cards">${stat('QC status',q.pass?'PASS':'REVIEW',q.issues.length+' pending issues',q.pass?'teal':'orange')}${stat('Driver schedules',q.driver_months+'/12','Completed period schedules')}${stat('Annual EBITDA',pct(q.annual.ebitda_pct),`Target ≥ ${pct(p.profit_target)}`,'purple')}${stat('Submission',p.stage==='RELEASED'?'LOCKED':'OPEN',p.stage==='RELEASED'?'No further edits':'Preparation in progress','orange')}</div>`
- +`<div class="section-grid">${panel('Automated quality checks',checks,`QC result · ${q.pass?'All checks passed':q.issues.length+' issue(s) found'}`)}${panel('Sequential approval process',`<div class="mini-unit"><div class="left"><span class="unit-icon">01</span><span><b>Preparatory stages</b><small>Setup → Refresh → Build</small></span></div>${stageTag(p.stage)}</div><div class="mini-unit"><div class="left"><span class="unit-icon">02</span><span><b>SBU General Manager</b><small>Signs off after QC passes</small></span></div><span class="tag ${p.signed_by?'green':'gray'}">${p.signed_by?'Signed':'Pending'}</span></div><div class="mini-unit"><div class="left"><span class="unit-icon">03</span><span><b>Corporate FP&A</b><small>Final release & cell locks</small></span></div><span class="tag ${p.stage==='RELEASED'?'green':'gray'}">${p.stage==='RELEASED'?'Released':'Pending'}</span></div><div class="form-footer">${['SET_UP','REFRESH','BUILD'].includes(p.stage)&&canManage()?'<button class="primary" data-action="advance">Advance to next stage →</button>':''}${p.stage==='REVIEW'&&S.user.role==='GM'?`<button class="primary" data-action="signoff" ${!q.pass?'disabled':''}>✓ GM sign-off</button>`:''}${p.stage==='REVIEW'&&isAdmin()?`<button class="primary" data-action="release" ${!p.signed_by||!q.pass?'disabled':''}>Lock & release →</button>`:''}</div><div class="info-strip">Release requires two separate roles: General Manager sign-off and Corporate FP&A authorization. Released budgets are immutable through the application.</div>`,'Authority & handoff')}</div>`;
+ +`<div class="section-grid">${panel('Automated quality checks',checks,`QC result · ${q.pass?'All checks passed':q.issues.length+' issue(s) found'}`)}${panel('Sequential approval process',`<div class="mini-unit"><div class="left"><span class="unit-icon">01</span><span><b>Preparatory stages</b><small>Setup → Refresh → Build</small></span></div>${stageTag(p.stage)}</div><div class="mini-unit"><div class="left"><span class="unit-icon">02</span><span><b>SBU General Manager</b><small>Signs off after QC passes</small></span></div><span class="tag ${p.signed_by?'green':'gray'}">${p.signed_by?'Signed':'Pending'}</span></div><div class="mini-unit"><div class="left"><span class="unit-icon">03</span><span><b>Corporate FP&A</b><small>Final release & cell locks</small></span></div><span class="tag ${p.stage==='RELEASED'?'green':'gray'}">${p.stage==='RELEASED'?'Released':'Pending'}</span></div><div class="form-footer">${['SET_UP','REFRESH','BUILD'].includes(p.stage)&&canManage()?'<button class="primary" data-action="advance">Advance to next stage →</button>':''}${p.stage==='REVIEW'&&(S.user.guest||S.user.role==='GM')?`<button class="primary" data-action="signoff" ${!q.pass?'disabled':''}>✓ ${S.user.guest?'Practice GM sign-off':'GM sign-off'}</button>`:''}${p.stage==='REVIEW'&&isAdmin()?`<button class="primary" data-action="release" ${!p.signed_by||!q.pass?'disabled':''}>Lock & release →</button>`:''}</div><div class="info-strip">${S.user.guest?'Practice mode: you simulate the GM and corporate approval steps; this is not an actual independent sign-off.':'Release requires two separate roles: General Manager sign-off and Corporate FP&A authorization.'} Released budgets are immutable through the application.</div>`,'Authority & handoff')}</div>`;
 }
 function forecastView(){
  const p=S.detail?.plan;const ready=p&&['BUILD','REVIEW'].includes(p.stage),f=S.forecast;
@@ -157,7 +160,7 @@ async function actions(action,target){
  const sid=S.sbu,year=S.year,root=`/api/sbus/${sid}/plans/${year}`;
  if(action==='new-plan'){await api('/api/plans','POST',{sbu_id:+sid,year});S.view='setup';await mutated('New budget year created. Start with assumptions.');return}
  if(action==='advance'){const r=await api(root+'/advance','POST');await mutated('Workflow moved to '+r.stage);return}
- if(action==='signoff'){await api(root+'/signoff','POST');await mutated('GM approval recorded. Corporate FP&A can now release.');return}
+ if(action==='signoff'){await api(root+'/signoff','POST');await mutated('Sign-off recorded. Release is now available.');return}
  if(action==='release'){if(!confirm('Release and lock this entire budget? You will not be able to edit it afterward.'))return;await api(root+'/release','POST');await mutated('Budget released and locked.');return}
  if(action==='entry'){
   const code=target.dataset.code,inp=document.querySelector(`[data-gl="${code}"]`);if(!inp)throw Error('GL input unavailable');
@@ -195,7 +198,7 @@ document.addEventListener('submit',e=>{
  const form=e.target;e.preventDefault();
  guarded(async()=>{
   if(form.id==='login-form'){
-   $('login-error').textContent='';try{await signIn($('username').value.trim(),$('password').value);toast('Welcome to RMGT Budget Planner.');}catch(error){$('login-error').textContent=error.message}return;
+   $('login-error').textContent='';const start=$('start-budgeting');start.disabled=true;start.textContent='Opening your workspace…';try{await startBudgeting();toast('Welcome to RMGT Budget Planner.');}catch(error){$('login-error').textContent=error.message;showLogin();}finally{start.disabled=false;start.textContent='Start Budgeting ▶';}return;
   }
   const root=`/api/sbus/${S.sbu}/plans/${S.year}`;
   if(window.handleTownForm && await window.handleTownForm(form))return;
@@ -250,9 +253,9 @@ document.addEventListener('input',e=>{
  }
 });
 $('menu-toggle').addEventListener('click',()=>document.querySelector('.sidebar').classList.toggle('open'));
-$('logout').addEventListener('click',()=>guarded(async()=>{try{await api('/api/logout','POST')}catch{}S.token='';S.user=null;sessionStorage.removeItem('rmgt_token');showLogin();toast('Signed out.')}));
+$('logout').addEventListener('click',()=>{showLogin();toast('Back to welcome screen. Your current practice workspace can be resumed.');});
 $('login-form').addEventListener('submit',()=>{});
 (async()=>{
- if(S.token){try{await initialize()}catch{S.token='';sessionStorage.removeItem('rmgt_token');showLogin();}}
- else showLogin();
+ if(S.token&&!S.token.startsWith('guest_')){S.token='';sessionStorage.removeItem('rmgt_token');}
+ showLogin();
 })();

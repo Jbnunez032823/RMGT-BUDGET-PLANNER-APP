@@ -1,0 +1,16 @@
+/* Retro opening screen; the financial workspace retains its existing CSS. */
+.welcome-screen{box-sizing:border-box;min-height:100vh;min-height:100dvh;display:grid;place-items:center;position:relative;padding:32px 18px;isolation:isolate;background:#302b3d url('/static/pixel-cafe.png') center/cover no-repeat;}
+.welcome-screen:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#271e35a6,#271e35d9);z-index:-1;}
+.welcome-card{width:min(100%,540px);box-sizing:border-box;text-align:center;padding:40px 28px 28px;background:#fff2d8;color:#3b2d40;border:4px solid #a67558;outline:3px solid #392d40;box-shadow:0 0 0 8px #e1ba83,10px 13px 0 8px #221c2eaa;position:relative;}
+.welcome-card:before,.welcome-card:after{content:"";position:absolute;width:10px;height:10px;background:#a67558;top:9px;}
+.welcome-card:before{left:9px}.welcome-card:after{right:9px}
+.welcome-logo{display:block;margin:0 auto 22px;width:112px;height:112px;image-rendering:pixelated;filter:drop-shadow(5px 5px 0 #c9a57d);}
+.welcome-kicker{font:700 11px/1.5 monospace;color:#875362;letter-spacing:.13em;display:block;}
+.welcome-card h1{font:900 clamp(25px,5.5vw,42px)/1.13 monospace;letter-spacing:-.065em;margin:14px 0 28px;color:#3b2d40;text-shadow:2px 2px #e4bf90;}
+.welcome-card form{display:block;margin:0 auto;max-width:320px;}
+.welcome-card .welcome-start{font:800 17px/1.3 monospace;min-height:54px;padding:12px 22px;width:100%;justify-content:center;background:#875362;color:#fff4dc;border:3px solid #52384b;border-radius:2px;box-shadow:0 5px 0 #52384b;cursor:pointer;}
+.welcome-start:hover:not(:disabled){background:#a2686d;transform:translateY(-2px);box-shadow:0 7px 0 #52384b;}.welcome-start:active:not(:disabled){transform:translateY(4px);box-shadow:0 1px 0 #52384b;}.welcome-start:disabled{opacity:.75;cursor:wait;}
+.welcome-card .form-error{margin:12px 0 0;color:#902f45;min-height:1em;}.welcome-note{max-width:350px;margin:15px auto 0;font-size:12px;line-height:1.65;color:#715b59;}
+.brand-image{display:block;padding:0;object-fit:contain;background:none;border:0;border-radius:0;box-shadow:none;}
+@media(max-width:440px){.welcome-card{padding:30px 17px 20px;}.welcome-logo{width:90px;height:90px;}}
+@media(prefers-reduced-motion:reduce){.welcome-start{transition:none;}}
