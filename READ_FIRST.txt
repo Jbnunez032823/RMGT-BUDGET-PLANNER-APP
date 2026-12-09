@@ -1,0 +1,16 @@
+RMGT BUDGET ARCADE — INTERACTIVE EDITION v2.0
+
+UPDATE YOUR EXISTING SITE
+1. Export important budgeting records before committing any update. Your free Render instance has temporary SQLite storage; redeployment can discard data.
+2. Open the existing GitHub repository and click its static folder.
+3. If Budget Arcade is already visible in the sidebar, upload ONLY static/arcade.html (replaces the old arcade). If the earlier arcade update was never installed, upload static/arcade.html and static/index.html together. Both should be inside the repository's static folder, not static/static.
+4. Commit changes. Render auto-deploys if enabled; otherwise deploy the latest commit manually from the existing Render service.
+5. When Live, reload the existing site and select Budget Arcade. No new hosting service or accounts are required.
+
+FEATURES
+Five games: draggable funding tokens, timed shopping and cart, five randomized ledger audit cases, live café queue and stock management, six-month crisis simulation. Three difficulty levels, scoring, replay and browser-local personal bests.
+
+No calls to financial APIs or writes to the financial database. This is an independent practice page. The page is reachable directly without a login and contains no actual financial records. Scores are personal to the browser, not a shared leaderboard. Mobile controls use taps rather than drag-and-drop if needed.
+
+TESTING
+Chromium tests exercised all five games, drag/drop, score calculation, inventory restocking, and 390px-wide ledger layout. Direct file/localhost navigation was blocked in the test environment, so the actual HTML was loaded into a browser test page. Persistent browser storage across reload and live Render deployment have not been verified. No changes to server.py, app.js, account settings or database schema.
