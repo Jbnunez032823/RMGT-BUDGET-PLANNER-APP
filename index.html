@@ -1,18 +1,18 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RMGT BUDGET PLANNER APP</title><meta name="theme-color" content="#302b3d">
-<link rel="stylesheet" href="/static/styles.css"><link rel="stylesheet" href="/static/retro.css?v=3"></head><body>
-<div id="login" class="login-screen">
- <div class="login-orb orb-a"></div><div class="login-orb orb-b"></div>
- <div class="login-panel"><div class="login-brand"><span class="brand-mark">R</span><span>RMGT <b>BUDGET</b><small>PLANNER APP</small></span></div>
-  <div class="login-welcome"><span class="eyebrow">FINANCIAL PLANNING WORKSPACE</span><h1>Plan your business.<br><em>Make every peso count.</em></h1><p>One planning workspace for six business units, from operational drivers to corporate consolidation.</p></div>
-  <form id="login-form"><label>Username<input id="username" autocomplete="username" placeholder="Enter username" required></label><label>Password<input id="password" type="password" autocomplete="current-password" placeholder="Enter password" required></label><button type="submit" class="primary full">Sign in to workspace <span>→</span></button><p id="login-error" class="form-error"></p></form>
-  <div class="demo-logins"><strong>Shared planning workspace</strong><p>Ask your project administrator for your assigned account and password.</p></div>
- </div>
- <aside class="login-story"><div class="story-caption">RMGT / RETRO MANAGEMENT SIM</div><div class="story-metric"><span>01 — 06</span><b>From one unit<br>to the entire group.</b><p>Driver-based budgeting. Rolling forecasts. Controls that keep the numbers accountable.</p></div><div class="story-cards"><div><span>PROPERTY PERFORMANCE</span><strong>6 SBUs</strong><small>One connected ledger</small></div><div><span>FINANCIAL VISIBILITY</span><strong>12 months</strong><small>Every planning period</small></div><div><span>GOVERNANCE</span><strong>5 stages</strong><small>Setup through release</small></div></div></aside>
+<title>RMGT Budget Planner</title><meta name="theme-color" content="#302b3d">
+<link rel="stylesheet" href="/static/styles.css"><link rel="stylesheet" href="/static/retro.css?v=4"><link rel="stylesheet" href="/static/town.css?v=4"><link rel="icon" type="image/svg+xml" href="/static/rmgt-logo.svg?v=5"><link rel="alternate icon" href="/favicon.ico"><link rel="stylesheet" href="/static/welcome.css?v=5"><link rel="stylesheet" href="/static/dictionary.css?v=51"><link rel="stylesheet" href="/static/costing.css?v=53"></head><body>
+<div id="login" class="welcome-screen">
+ <main class="welcome-card" aria-labelledby="welcome-title">
+  <img class="welcome-logo" src="/static/rmgt-logo.svg" alt="RMGT pixel R logo" width="112" height="112">
+  <span class="welcome-kicker">PESO TOWN · PLAY, PLAN &amp; PROFIT</span>
+  <h1 id="welcome-title">RMGT Budget<br>Planner</h1>
+  <form id="login-form"><button id="start-budgeting" class="primary welcome-start" type="submit">Start Budgeting <span aria-hidden="true">▶</span></button><p id="login-error" class="form-error" role="status"></p></form>
+  <p class="welcome-note">No account needed. Your practice budget is separate from other visitors. Export your work before leaving.</p>
+ </main>
 </div>
 <div id="workspace" class="workspace hidden">
- <aside class="sidebar"><div class="sidebar-logo"><span class="brand-mark">R</span><div>RMGT <strong>BUDGET</strong><small>PLANNER APP</small></div></div>
+ <aside class="sidebar"><div class="sidebar-logo"><img class="brand-mark brand-image" src="/static/rmgt-logo.svg" alt="RMGT"><div>RMGT <strong>BUDGET</strong><small>PLANNER</small></div></div>
  <div class="sidebar-section">WORKSPACE</div><nav id="main-nav">
  <button data-view="overview" class="nav-item active"><span class="nav-icon">◫</span> Executive overview</button>
  <button data-view="setup" class="nav-item"><span class="nav-icon">⚙</span> 01 · Set up</button>
@@ -21,16 +21,20 @@
  <button data-view="reports" class="nav-item"><span class="nav-icon">▤</span> 04 · Review reports</button>
  <button data-view="approval" class="nav-item"><span class="nav-icon">◈</span> 05 · Release & QC</button>
  <div class="sidebar-section sub">INTELLIGENCE</div>
+ <button data-view="costing" class="nav-item"><span class="nav-icon" aria-hidden="true">₱</span> Costing &amp; Sales Lab</button>
  <button data-view="forecast" class="nav-item"><span class="nav-icon">⌁</span> Forecast laboratory</button>
  <button data-view="consolidation" class="nav-item"><span class="nav-icon">▥</span> Group consolidation</button>
  <button data-view="audit" class="nav-item"><span class="nav-icon">≡</span> Audit history</button>
  <div class="sidebar-section sub">LEARNING</div>
- <a href="/static/arcade.html" target="_blank" rel="noopener" class="nav-item" style="text-decoration:none"><span class="nav-icon" aria-hidden="true">✦</span> Budget Arcade <span class="sr-only">(opens in a new tab)</span></a>
+ <button data-view="dictionary" class="nav-item"><span class="nav-icon" aria-hidden="true">▣</span> Budget Dictionary</button>
+ <div class="sidebar-section sub">PESO TOWN</div>
+<button data-view="town" class="nav-item">▦ Town map & quests</button><button data-view="health" class="nav-item">♥ Financial health</button><button data-view="manage" class="nav-item">⚙ Manage workspace</button><a href="/static/town-games.html" class="nav-item town-link">★ Peso Town Tycoon</a>
+ <a href="/static/arcade.html" class="nav-item" style="text-decoration:none"><span class="nav-icon" aria-hidden="true">✦</span> Budget Arcade <span class="sr-only">(opens in a new tab)</span></a>
  </nav>
- <div class="sidebar-bottom"><div class="live"><span class="live-dot" id="live-dot"></span><span id="live-label">Connecting…</span></div><p>RMGT Academic Project<br>Financial planning · Retro edition</p></div></aside>
- <div class="main-area"><header class="topbar"><div class="breadcrumb"><button class="mobile-toggle" id="menu-toggle">☰</button><span>WORKSPACE</span><span class="crumb-slash">/</span><strong id="breadcrumb-current">Executive overview</strong></div><div class="top-controls"><label class="sr-only" for="sbu-select">Business unit</label><select id="sbu-select"></select><label class="sr-only" for="year-select">Budget year</label><select id="year-select"><option>2027</option><option>2028</option><option>2029</option><option>2026</option></select><div class="avatar" id="avatar">AD</div><button class="logout" id="logout" title="Sign out">↪</button></div></header>
+ <div class="sidebar-bottom"><div class="live"><span class="live-dot" id="live-dot"></span><span id="live-label">Connecting…</span></div><p>RMGT Academic Project<br>Financial planning · Public practice</p></div></aside>
+ <div class="main-area"><header class="topbar"><div class="breadcrumb"><button class="mobile-toggle" id="menu-toggle">☰</button><span>WORKSPACE</span><span class="crumb-slash">/</span><strong id="breadcrumb-current">Executive overview</strong></div><div class="top-controls"><button id="theme-toggle" class="btn" title="Toggle day and night">☾</button><label class="sr-only" for="sbu-select">Business unit</label><select id="sbu-select"></select><label class="sr-only" for="year-select">Budget year</label><select id="year-select"><option>2027</option><option>2028</option><option>2029</option><option>2026</option></select><div class="avatar" id="avatar">AD</div><button class="logout" id="logout" title="Return to welcome screen" aria-label="Return to welcome screen">↪</button></div></header>
  <main id="app" class="app-content"><div class="loading-card">Loading financial workspace…</div></main>
- <footer class="app-footer">RMGT BUDGET PLANNER APP <span>•</span> Financial planning workspace · Game simulations are separate from the ledger. <span>•</span> PHP</footer></div>
+ <footer class="app-footer">RMGT Budget Planner <span>•</span> Public practice workspace · Export records before leaving. Games are separate from the ledger. <span>•</span> PHP</footer></div>
 </div>
 <div id="toast" role="status" aria-live="polite" class="toast"></div>
-<script src="/static/app.js?v=arcade13" defer></script></body></html>
+<script src="/static/app.js?v=dictionary51" defer></script><script src="/static/town.js?v=5" defer></script><script src="/static/dictionary.js?v=51" defer></script><script src="/static/costing.js?v=53" defer></script></body></html>
